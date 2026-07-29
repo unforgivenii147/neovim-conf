@@ -1,0 +1,50 @@
+#!/bin/sh
+
+# This is bound to PrintScreen by default.
+# Requires shotgun, slop, xclip and rofi.
+
+# strict
+set -e
+
+DEFAULT_FILENAME="$(date '+%y%m%d-%H%M-%S').png"
+
+input() {
+    local mesg="Screenshot will be saved in <b>${XDG_PICTURES_DIR:-$HOME}</b>
+Leave blank for default filename <b>${DEFAULT_FILENAME}</b>"
+    rofi -dmenu -show -l 0 -p "filename" -mesg "$mesg"
+}
+
+SELECTION="$(printf "selected window/area\\nfull screen\\nselected window/area (copy)\\nfull screen (copy)" | rofi -dmenu -l 4 -i -p "Select")"
+
+# filename required
+if [[ "$SELECTION" != *"(copy)" ]]; then
+    # ask for flename
+    FILENAME="$(input)"
+    # no filename provided
+    [ -z "$FILENAME" ] && FILENAME="$DEFAULT_FILENAME"
+    # filename doesn't have an extension
+    [ -z "${FILENAME##*.*}" ] || FILENAME="$FILENAME.png"
+    FILEPATH="${XDG_PICTURES_DIR:-$HOME}/$FILENAME"
+    sleep 0.5
+fi
+
+case "$SELECTION" in
+"selected window/area")
+    sel=$(slop -f "-i %i -g %g") || exit
+    shotgun $sel "$FILEPATH" &&
+        notify-send -i "$FILEPATH" "Screenshot" "$FILENAME"
+    ;;
+"full screen")
+    shotgun "$FILEPATH" &&
+        notify-send -i "$FILEPATH" "Screenshot" "$FILENAME"
+    ;;
+"selected window/area (copy)")
+    sel=$(slop -f "-i %i -g %g") || exit
+    shotgun $sel - | xclip -selection clipboard -t image/png &&
+        notify-send -i "image-png" "Screenshot" "Copied to clipboard."
+    ;;
+"full screen (copy)")
+    shotgun - | xclip -selection clipboard -t image/png &&
+        notify-send -i "image-png" "Screenshot" "Copied to clipboard."
+    ;;
+esac
